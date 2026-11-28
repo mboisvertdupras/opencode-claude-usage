@@ -1,5 +1,6 @@
 --!strict
 local plugin = require("@opencode/plugin")
+local ui = require("@opencode/ui")
 
 local TICK_SECONDS = 30
 local TITLE = "Claude usage"
@@ -94,29 +95,34 @@ local function formatReset(resetsAt: string?, now: number): string
     return if rest > 0 then `{hours}h {rest}m` else `{hours}h`
 end
 
-local function view(snapshot: Snapshot, now: number, refresh: () -> ()): ComposerPillView?
+local function view(snapshot: Snapshot): ComposerPillView?
     if snapshot.status == "loading" then
         return nil
     elseif snapshot.status == "unavailable" then
-        return {
-            label = `Claude {snapshot.error.reason}`,
-            icon = "warning",
-            tone = "warning",
-            title = TITLE,
-            rows = { { id = "status", label = snapshot.error.message, icon = "refresh", detail = "Refresh", run = refresh } },
-        }
+        return { label = `Claude {snapshot.error.reason}`, icon = "warning", tone = "warning", title = TITLE }
+    end
+    local labels: { string }, worst = {}, 0
+    for _, window in snapshot.windows do
+        worst = math.max(worst, window.percent)
+        table.insert(labels, `{WINDOWS[window.kind].short} {formatPercent(window.percent)}`)
+    end
+    return { label = table.concat(labels, " · "), icon = "status", tone = severity(worst), title = TITLE }
+end
+
+local function menu(snapshot: Snapshot, now: number, refresh: () -> ()): { ComposerPillRow }
+    if snapshot.status == "loading" then
+        return {}
+    elseif snapshot.status == "unavailable" then
+        return { { id = "status", label = snapshot.error.message, icon = "refresh", detail = "Refresh", run = refresh } }
     end
 
-    local labels: { string }, rows: { ComposerPillRow }, worst = {}, {}, 0
+    local rows: { ComposerPillRow } = {}
     for _, window in snapshot.windows do
-        local info = WINDOWS[window.kind]
         local reset = formatReset(window.resetsAt, now)
         local percent = formatPercent(window.percent)
-        worst = math.max(worst, window.percent)
-        table.insert(labels, `{info.short} {percent}`)
         table.insert(rows, {
             id = window.kind,
-            label = info.name,
+            label = WINDOWS[window.kind].name,
             icon = "status",
             tone = severity(window.percent) or "success",
             detail = if reset ~= "" then `{percent} · resets in {reset}` else percent,
@@ -130,7 +136,45 @@ local function view(snapshot: Snapshot, now: number, refresh: () -> ()): Compose
         detail = "Refresh",
         run = refresh,
     })
-    return { label = table.concat(labels, " · "), icon = "status", tone = severity(worst), title = TITLE, rows = rows }
+    return rows
+end
+
+local function renderRow(menuView: View, row: ComposerPillRow): UiNode
+    local children = {
+        ui.icon(row.icon or "status", { size = 14, tone = row.tone }),
+        ui.text(row.label, { grow = 1, truncate = true }),
+    }
+    if row.detail then
+        table.insert(children, ui.text(row.detail, { color = "text-weak", noWrap = true }))
+    end
+    local run = row.run
+    if not run then
+        return ui.row({ key = row.id, gap = 8, align = "center", px = 8, py = 6 }, children)
+    end
+    return ui.row({
+        key = row.id,
+        gap = 8,
+        align = "center",
+        px = 8,
+        py = 6,
+        radius = 6,
+        role = "button",
+        label = row.label,
+        focusable = true,
+        hover = "surface-hover",
+        press = "surface-press",
+        onPress = menuView:Handler(function()
+            run()
+        end),
+    }, children)
+end
+
+local function renderMenu(menuView: View, rows: { ComposerPillRow }): UiNode
+    local children = { ui.text(TITLE, { role = "heading", weight = "semibold", px = 8, pt = 4, pb = 2 }) }
+    for _, row in rows do
+        table.insert(children, renderRow(menuView, row))
+    end
+    return ui.col({ gap = 2 }, children)
 end
 
 return plugin.defineWindow(function(ctx)
@@ -198,9 +242,12 @@ return plugin.defineWindow(function(ctx)
                 directory = props.directory
                 task.spawn(load, directory)
             end
-            return view(snapshot, system:Now(), function()
+            return view(snapshot)
+        end,
+        renderMenu = function(menuView, props)
+            return renderMenu(menuView, menu(snapshot, system:Now(), function()
                 refresh(props.directory)
-            end)
+            end))
         end,
     })
     ctx:AddCommand({
