@@ -8,6 +8,7 @@ Claude Code.
   Bars take the theme's warning color from 70% and its error color from 85%. The palette has **Refresh Claude usage**.
 - **Desktop.** A pill above the composer, such as `5h 41% · 7d 43%`. Its menu lists each window with the time
   until it resets and a row to refresh. The palette has **Refresh Claude usage**.
+  The OpenCode (Rune) app loads the same pill from `plugin.toml` and `src/rune.luau`, with no build step.
 
 ## Install
 
