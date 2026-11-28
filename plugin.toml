@@ -1,0 +1,7 @@
+id = "claude-usage"
+name = "Claude usage"
+version = "0.1.0"
+contract = "1.13"
+description = "Shows your Claude subscription's 5-hour and weekly usage limits above the composer"
+entry = "src/rune.luau"
+license = "MIT"

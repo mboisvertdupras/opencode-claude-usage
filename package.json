@@ -23,7 +23,8 @@
   },
   "files": [
     "src",
-    "dist"
+    "dist",
+    "plugin.toml"
   ],
   "scripts": {
     "build": "vite build",
